@@ -1,0 +1,1161 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>XDEPLOY — Deploy in Seconds</title>
+<meta name="theme-color" content="#020617">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#020617;--surface:rgba(255,255,255,0.03);--surface2:rgba(255,255,255,0.06);
+  --border:rgba(255,255,255,0.08);--border2:rgba(255,255,255,0.15);
+  --cyan:#00d4ff;--blue:#0066ff;--purple:#8b5cf6;
+  --text:#e2e8f0;--muted:#64748b;--danger:#ef4444;--warn:#f59e0b;--success:#22c55e;
+  --radius:16px;--radius-pill:9999px;--T:cubic-bezier(0.4,0,0.2,1);
+}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--text);font-family:'DM Sans',sans-serif;min-height:100vh;overflow-x:hidden}
+body::before{content:'';position:fixed;inset:0;background:radial-gradient(ellipse 80% 60% at 50% 0%,rgba(0,102,255,0.12),transparent 60%),radial-gradient(ellipse 50% 40% at 80% 80%,rgba(0,212,255,0.06),transparent 50%);pointer-events:none;z-index:0}
+
+/* ─── LOADER ─────────────────────────────────── */
+#loader{position:fixed;inset:0;background:var(--bg);z-index:9999;display:flex;align-items:center;justify-content:center;overflow:hidden}
+#lc{position:absolute;inset:0}
+.lbox{position:relative;z-index:2;text-align:center;display:flex;flex-direction:column;align-items:center;gap:20px}
+.ltitle{font-family:'Syne',sans-serif;font-size:clamp(40px,8vw,80px);font-weight:800;letter-spacing:8px;background:linear-gradient(135deg,#fff,var(--cyan),var(--blue));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;animation:lpulse 2s ease-in-out infinite}
+@keyframes lpulse{0%,100%{filter:drop-shadow(0 0 20px rgba(0,212,255,.5))}50%{filter:drop-shadow(0 0 40px rgba(0,212,255,.9))}}
+.lbar-w{width:300px;height:3px;background:rgba(255,255,255,.08);border-radius:3px;overflow:hidden}
+.lbar{height:100%;width:0%;background:linear-gradient(90deg,var(--blue),var(--cyan));border-radius:3px;box-shadow:0 0 12px var(--cyan);transition:width .1s linear}
+.ltxt{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--cyan);letter-spacing:2px;min-height:18px}
+#loader.out{animation:lout .5s var(--T) forwards}
+@keyframes lout{to{opacity:0;transform:scale(1.04);pointer-events:none}}
+
+/* ─── HEADER ─────────────────────────────────── */
+header{position:fixed;top:0;left:0;right:0;height:68px;z-index:100;display:flex;align-items:center;padding:0 clamp(16px,4vw,40px);gap:24px;transition:background .3s,backdrop-filter .3s}
+header.scrolled{background:rgba(2,6,23,.92);backdrop-filter:blur(24px);border-bottom:1px solid var(--border)}
+.logo{display:flex;align-items:center;gap:10px;text-decoration:none}
+.logo-icon{width:40px;height:40px}
+.logo-name{font-family:'Syne',sans-serif;font-size:20px;font-weight:800;letter-spacing:3px;background:linear-gradient(135deg,var(--cyan),var(--blue));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.nav-tabs{display:flex;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-pill);padding:4px;gap:4px;margin:0 auto}
+.nav-tab{padding:7px 20px;border-radius:var(--radius-pill);font-size:12px;font-weight:600;letter-spacing:.5px;border:none;cursor:pointer;transition:all .3s var(--T);background:transparent;color:var(--muted);font-family:'DM Sans',sans-serif}
+.nav-tab.active{background:linear-gradient(90deg,var(--blue),var(--cyan));color:#fff;box-shadow:0 4px 20px rgba(0,102,255,.4)}
+.header-right{display:flex;align-items:center;gap:10px}
+.sdot{width:7px;height:7px;border-radius:50%;background:var(--danger);box-shadow:0 0 8px var(--danger);animation:pdot 2s infinite}
+@keyframes pdot{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.5;transform:scale(1.3)}}
+.slabel{font-size:11px;color:var(--muted);font-family:'JetBrains Mono',monospace}
+.btn-cfg{background:var(--surface2);border:1px solid var(--border);color:var(--muted);padding:7px 12px;border-radius:8px;font-size:11px;cursor:pointer;font-family:'JetBrains Mono',monospace;transition:all .2s}
+.btn-cfg:hover{border-color:var(--border2);color:var(--text)}
+
+/* ── TOMBOL ? TUTORIAL ── */
+.btn-help{
+  width:36px;height:36px;border-radius:50%;
+  background:linear-gradient(135deg,var(--blue),var(--cyan));
+  border:none;color:#fff;font-size:17px;font-weight:800;
+  cursor:pointer;display:flex;align-items:center;justify-content:center;
+  box-shadow:0 4px 16px rgba(0,102,255,.4);
+  transition:all .3s var(--T);position:relative;flex-shrink:0;
+  font-family:'Syne',sans-serif;
+}
+.btn-help:hover{transform:scale(1.1);box-shadow:0 6px 24px rgba(0,102,255,.6)}
+.btn-help::after{content:'Tutorial';position:absolute;right:44px;top:50%;transform:translateY(-50%);background:#0d1526;border:1px solid var(--border);border-radius:6px;padding:4px 10px;font-size:11px;white-space:nowrap;color:var(--muted);font-family:'DM Sans',sans-serif;font-weight:500;opacity:0;pointer-events:none;transition:opacity .2s}
+.btn-help:hover::after{opacity:1}
+
+/* ─── MAIN ───────────────────────────────────── */
+main{position:relative;z-index:1;padding:100px clamp(16px,4vw,48px) 100px;max-width:1200px;margin:0 auto}
+
+/* HERO */
+.hero{text-align:center;padding:32px 0 48px}
+.hero-badge{display:inline-flex;align-items:center;gap:7px;background:rgba(0,212,255,.07);border:1px solid rgba(0,212,255,.2);border-radius:var(--radius-pill);padding:5px 16px;font-size:11px;font-weight:600;letter-spacing:1px;color:var(--cyan);margin-bottom:24px;font-family:'JetBrains Mono',monospace}
+.hero-badge::before{content:'';width:5px;height:5px;border-radius:50%;background:var(--cyan);box-shadow:0 0 8px var(--cyan);animation:pdot 2s infinite}
+.hero h1{font-family:'Syne',sans-serif;font-size:clamp(32px,5.5vw,66px);font-weight:800;line-height:1.05;letter-spacing:-1px;margin-bottom:16px}
+.hero h1 span{background:linear-gradient(135deg,var(--cyan),var(--blue),var(--purple));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.hero p{font-size:clamp(15px,2vw,18px);color:var(--muted);max-width:500px;margin:0 auto 32px;line-height:1.6}
+.hero-stats{display:flex;gap:36px;justify-content:center;flex-wrap:wrap}
+.stat-num{font-family:'Syne',sans-serif;font-size:26px;font-weight:800;background:linear-gradient(135deg,var(--cyan),var(--blue));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.stat-lbl{font-size:11px;color:var(--muted);letter-spacing:.5px;margin-top:2px}
+
+/* WORKSPACE */
+.workspace{background:var(--surface);border:1px solid var(--border);border-radius:24px;overflow:hidden;backdrop-filter:blur(24px)}
+.ws-bar{display:flex;align-items:center;gap:8px;padding:16px 24px;border-bottom:1px solid var(--border)}
+.wsd{width:11px;height:11px;border-radius:50%}
+.wsd:nth-child(1){background:#ef4444}.wsd:nth-child(2){background:#f59e0b}.wsd:nth-child(3){background:#22c55e}
+.ws-title{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--muted);margin-left:6px}
+
+/* PANELS */
+.panel{display:none;padding:clamp(20px,4vw,36px);animation:pin .35s var(--T)}
+.panel.active{display:block}
+@keyframes pin{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}
+
+/* DROPZONE */
+.dropzone{border:2px dashed rgba(0,212,255,.25);border-radius:20px;padding:52px 32px;text-align:center;cursor:pointer;transition:all .3s var(--T);background:repeating-linear-gradient(0deg,transparent,transparent 39px,rgba(255,255,255,.012) 39px,rgba(255,255,255,.012) 40px),repeating-linear-gradient(90deg,transparent,transparent 39px,rgba(255,255,255,.012) 39px,rgba(255,255,255,.012) 40px)}
+.dropzone:hover,.dropzone.drag-over{border-color:var(--cyan);background-color:rgba(0,212,255,.03);transform:scale(1.004)}
+.upload-icon{font-size:52px;margin-bottom:16px;display:block;animation:bounce 2.5s ease-in-out infinite}
+@keyframes bounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-12px)}}
+.dropzone h3{font-family:'Syne',sans-serif;font-size:20px;font-weight:700;margin-bottom:6px}
+.dropzone p{color:var(--muted);font-size:13px;margin-bottom:20px}
+.ftypes{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+.ftbadge{background:rgba(255,255,255,.04);border:1px solid var(--border);border-radius:5px;padding:3px 9px;font-size:10px;font-weight:600;color:var(--muted);font-family:'JetBrains Mono',monospace}
+#file-input{display:none}
+
+/* FILE LIST */
+.file-list{margin-top:20px;display:flex;flex-direction:column;gap:10px}
+.file-item{display:grid;grid-template-columns:44px 1fr auto;gap:12px;align-items:center;background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:10px 14px;transition:border-color .2s;position:relative}
+.file-item:hover{border-color:var(--border2)}
+.fthumb{width:44px;height:44px;border-radius:8px;background:rgba(0,102,255,.12);display:flex;align-items:center;justify-content:center;font-size:18px;overflow:hidden;flex-shrink:0}
+.fthumb img{width:100%;height:100%;object-fit:cover}
+.fname{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}
+.fsize{font-size:11px;color:var(--muted);font-family:'JetBrains Mono',monospace;margin-top:2px}
+.fstat{font-size:10px;font-weight:700;letter-spacing:.5px;padding:3px 9px;border-radius:var(--radius-pill);font-family:'JetBrains Mono',monospace;white-space:nowrap}
+.s-ready{background:rgba(100,116,139,.1);color:var(--muted)}
+.s-uploading{background:rgba(0,212,255,.1);color:var(--cyan)}
+.s-done{background:rgba(34,197,94,.1);color:var(--success)}
+.s-error{background:rgba(239,68,68,.1);color:var(--danger)}
+.fremove{position:absolute;top:8px;right:8px;width:22px;height:22px;border-radius:5px;background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.2);color:var(--danger);font-size:10px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .2s}
+.fremove:hover{background:rgba(239,68,68,.25)}
+
+/* BUTTONS */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:none;cursor:pointer;font-weight:600;letter-spacing:.5px;transition:all .3s var(--T);border-radius:12px;font-family:'DM Sans',sans-serif}
+.btn-primary{background:linear-gradient(135deg,var(--blue),var(--cyan));color:#fff;padding:15px 28px;font-size:14px;width:100%;margin-top:20px;box-shadow:0 4px 20px rgba(0,102,255,.3)}
+.btn-primary:hover{transform:scale(1.02);box-shadow:0 8px 32px rgba(0,102,255,.5)}
+.btn-primary:active{transform:scale(.98)}
+.btn-primary:disabled{opacity:.45;cursor:not-allowed;transform:none}
+.btn-ai{background:linear-gradient(135deg,var(--blue),var(--cyan),var(--purple));background-size:200%;animation:gshift 4s ease infinite;color:#fff;padding:18px 28px;font-size:17px;width:100%;margin-top:20px;border-radius:16px;box-shadow:0 6px 32px rgba(0,102,255,.3)}
+.btn-ai:hover{animation-duration:1s;transform:scale(1.02);box-shadow:0 10px 40px rgba(0,102,255,.5)}
+@keyframes gshift{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}
+.spin{display:none;width:14px;height:14px;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:sp .6s linear infinite}
+.loading .spin{display:block}
+.loading .btxt{opacity:.7}
+@keyframes sp{to{transform:rotate(360deg)}}
+
+/* AI PANEL */
+.ai-ta{width:100%;height:170px;background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:14px;padding:18px;font-size:14px;line-height:1.7;color:var(--text);font-family:'DM Sans',sans-serif;resize:none;outline:none;transition:border-color .2s,box-shadow .2s}
+.ai-ta:focus{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(0,212,255,.08)}
+.ai-ta::placeholder{color:var(--muted)}
+.tafoot{display:flex;justify-content:space-between;margin-top:6px;font-size:11px;color:var(--muted)}
+.ccount{font-family:'JetBrains Mono',monospace}.ccount.warn{color:var(--warn)}.ccount.danger{color:var(--danger)}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;scrollbar-width:none;margin-top:16px}
+.chips::-webkit-scrollbar{display:none}
+.chip{background:rgba(255,255,255,.04);border:1px solid var(--border);border-radius:var(--radius-pill);padding:7px 14px;font-size:12px;white-space:nowrap;cursor:pointer;transition:all .2s;color:var(--text);flex-shrink:0}
+.chip:hover{background:rgba(0,212,255,.08);border-color:rgba(0,212,255,.3);color:var(--cyan)}
+.acc{margin-top:20px;border:1px solid var(--border);border-radius:14px;overflow:hidden}
+.acc-hdr{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;cursor:pointer;transition:background .2s;user-select:none}
+.acc-hdr:hover{background:var(--surface2)}
+.acc-hdr span:first-child{font-size:12px;font-weight:600;letter-spacing:1px;color:var(--muted);font-family:'JetBrains Mono',monospace}
+.acc-arr{font-size:10px;color:var(--muted);transition:transform .3s var(--T)}
+.acc.open .acc-arr{transform:rotate(180deg)}
+.acc-body{max-height:0;overflow:hidden;transition:max-height .4s var(--T)}
+.acc.open .acc-body{max-height:380px}
+.acc-content{padding:18px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:18px}
+.opt-lbl{font-size:11px;font-weight:600;color:var(--muted);margin-bottom:8px;letter-spacing:.5px;font-family:'JetBrains Mono',monospace}
+.cpresets{display:flex;gap:8px;flex-wrap:wrap}
+.cpre{padding:7px 14px;border-radius:var(--radius-pill);border:2px solid transparent;font-size:11px;font-weight:700;cursor:pointer;transition:all .2s;letter-spacing:.5px}
+.cpre[data-s="cyberpunk"]{background:linear-gradient(135deg,#0ff,#f0f);color:#000}
+.cpre[data-s="ocean"]{background:linear-gradient(135deg,#0066ff,#00d4ff);color:#fff}
+.cpre[data-s="sunset"]{background:linear-gradient(135deg,#f97316,#ec4899);color:#fff}
+.cpre.sel{border-color:#fff;box-shadow:0 0 12px rgba(255,255,255,.25)}
+.layouts{display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:8px}
+.layopt{background:var(--surface2);border:2px solid var(--border);border-radius:9px;padding:10px 6px;text-align:center;cursor:pointer;transition:all .2s;font-size:11px;font-weight:600;color:var(--muted)}
+.layopt:hover,.layopt.sel{border-color:var(--cyan);color:var(--cyan);background:rgba(0,212,255,.05)}
+.layopt span{display:block;font-size:18px;margin-bottom:3px}
+.toggles{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tog-item{display:flex;align-items:center;justify-content:space-between;background:var(--surface2);border-radius:7px;padding:9px 11px;font-size:12px;font-weight:500}
+.tog{position:relative;width:34px;height:18px;flex-shrink:0}
+.tog input{opacity:0;width:0;height:0}
+.tslider{position:absolute;inset:0;background:rgba(255,255,255,.1);border-radius:9px;cursor:pointer;transition:background .2s}
+.tslider::before{content:'';position:absolute;width:12px;height:12px;left:3px;top:3px;background:#fff;border-radius:50%;transition:transform .2s}
+.tog input:checked+.tslider{background:var(--blue)}
+.tog input:checked+.tslider::before{transform:translateX(16px)}
+
+/* PROGRESS */
+.prog-box{display:none;margin-top:20px;background:var(--surface2);border:1px solid var(--border);border-radius:18px;padding:24px}
+.prog-box.show{display:block;animation:pin .3s var(--T)}
+.prog-hdr{display:flex;align-items:center;gap:10px;margin-bottom:16px}
+.prog-ico{width:38px;height:38px;border-radius:9px;background:rgba(0,102,255,.15);border:1px solid rgba(0,102,255,.3);display:flex;align-items:center;justify-content:center;font-size:17px}
+.prog-title{font-weight:700;font-size:15px}
+.prog-sub{font-size:12px;color:var(--muted);margin-top:2px}
+.pbar-w{background:rgba(255,255,255,.06);border-radius:5px;height:5px;overflow:hidden;margin-bottom:14px}
+.pbar{height:100%;background:linear-gradient(90deg,var(--blue),var(--cyan));border-radius:5px;transition:width .5s var(--T);box-shadow:0 0 8px var(--cyan)}
+.steps{display:flex;flex-direction:column;gap:7px}
+.sitem{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--muted);transition:color .3s}
+.sitem.active{color:var(--cyan)}.sitem.done{color:var(--success)}
+.sdotx{width:7px;height:7px;border-radius:50%;background:var(--muted);flex-shrink:0;transition:all .3s}
+.sitem.active .sdotx{background:var(--cyan);box-shadow:0 0 7px var(--cyan);animation:pdot 1s infinite}
+.sitem.done .sdotx{background:var(--success)}
+
+/* RESULT */
+.result-box{display:none;margin-top:20px}
+.result-box.show{display:block;animation:pin .4s var(--T)}
+.rcard{background:linear-gradient(135deg,rgba(0,102,255,.07),rgba(0,212,255,.05));border:1px solid rgba(0,212,255,.2);border-radius:18px;padding:24px;text-align:center}
+.rico{font-size:44px;display:block;margin-bottom:10px}
+.rtitle{font-family:'Syne',sans-serif;font-size:20px;font-weight:800;margin-bottom:4px}
+.rsub{color:var(--muted);font-size:13px;margin-bottom:18px}
+.rurl-w{display:flex;gap:7px;margin-bottom:16px}
+.rurl{flex:1;background:rgba(0,0,0,.35);border:1px solid var(--border);border-radius:9px;padding:11px 14px;font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--cyan);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+.rbtn-ico{width:38px;height:38px;background:var(--surface2);border:1px solid var(--border);border-radius:9px;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:15px;transition:all .2s;flex-shrink:0}
+.rbtn-ico:hover{border-color:var(--cyan)}
+.ractions{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-bottom:16px}
+.btn-open{background:linear-gradient(135deg,var(--blue),var(--cyan));color:#fff;padding:9px 22px;border-radius:9px;font-size:13px;font-weight:700;text-decoration:none;display:inline-flex;align-items:center;gap:7px;transition:all .25s}
+.btn-open:hover{transform:scale(1.04);box-shadow:0 6px 20px rgba(0,102,255,.4)}
+.btn-sec{background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:9px 18px;border-radius:9px;font-size:12px;font-weight:600;cursor:pointer;transition:all .2s}
+.btn-sec:hover{border-color:var(--border2)}
+.qrw{display:inline-block;background:#fff;padding:10px;border-radius:10px;margin-top:6px}
+
+/* ─── TUTORIAL MODAL ─────────────────────────── */
+.tut-overlay{position:fixed;inset:0;background:rgba(2,6,23,.95);backdrop-filter:blur(16px);z-index:500;display:none;overflow-y:auto}
+.tut-overlay.open{display:block;animation:tfade .35s var(--T)}
+@keyframes tfade{from{opacity:0}to{opacity:1}}
+.tut-wrap{max-width:780px;margin:0 auto;padding:32px 20px 80px}
+
+/* Tutorial Header */
+.tut-header{display:flex;align-items:center;gap:16px;margin-bottom:40px;padding-bottom:24px;border-bottom:1px solid var(--border)}
+.tut-logo{width:56px;height:56px;border-radius:16px;background:linear-gradient(135deg,rgba(0,102,255,.25),rgba(0,212,255,.15));border:1px solid rgba(0,212,255,.25);display:flex;align-items:center;justify-content:center;font-size:26px;flex-shrink:0}
+.tut-htitle{font-family:'Syne',sans-serif;font-size:26px;font-weight:800}
+.tut-hsub{font-size:13px;color:var(--muted);margin-top:3px}
+.tut-close{margin-left:auto;width:38px;height:38px;border-radius:10px;background:var(--surface2);border:1px solid var(--border);color:var(--muted);cursor:pointer;font-size:18px;display:flex;align-items:center;justify-content:center;transition:all .2s;flex-shrink:0}
+.tut-close:hover{border-color:var(--danger);color:var(--danger)}
+
+/* AI Provider Cards */
+.provider-section{margin-bottom:40px}
+.section-title{font-family:'Syne',sans-serif;font-size:16px;font-weight:800;margin-bottom:4px}
+.section-sub{font-size:13px;color:var(--muted);margin-bottom:20px}
+.provider-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-bottom:24px}
+.pcard{background:var(--surface2);border:1px solid var(--border);border-radius:16px;padding:20px;cursor:pointer;transition:all .25s var(--T);position:relative;overflow:hidden}
+.pcard:hover{border-color:var(--border2);transform:translateY(-2px);box-shadow:0 8px 32px rgba(0,0,0,.3)}
+.pcard.active{border-color:rgba(0,212,255,.4);background:rgba(0,212,255,.05)}
+.pcard::before{content:'';position:absolute;inset:0;background:linear-gradient(135deg,transparent,rgba(255,255,255,.02));pointer-events:none}
+.pcard-logo{width:44px;height:44px;border-radius:12px;margin-bottom:12px;display:flex;align-items:center;justify-content:center;font-size:22px}
+.pcard-name{font-family:'Syne',sans-serif;font-size:16px;font-weight:800;margin-bottom:4px}
+.pcard-desc{font-size:12px;color:var(--muted);line-height:1.5;margin-bottom:12px}
+.pcard-badge{display:inline-flex;align-items:center;gap:5px;background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.2);border-radius:var(--radius-pill);padding:3px 10px;font-size:10px;font-weight:700;color:var(--success);letter-spacing:.5px}
+.pcard-badge.warn{background:rgba(245,158,11,.1);border-color:rgba(245,158,11,.2);color:var(--warn)}
+
+/* Steps dalam tutorial */
+.tut-steps{display:flex;flex-direction:column;gap:14px}
+.tstep{background:var(--surface);border:1px solid var(--border);border-radius:14px;overflow:hidden}
+.tstep-hdr{display:flex;align-items:center;gap:12px;padding:16px 18px;cursor:pointer;transition:background .2s;user-select:none}
+.tstep-hdr:hover{background:var(--surface2)}
+.tstep-num{width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,rgba(0,102,255,.25),rgba(0,212,255,.15));border:1px solid rgba(0,212,255,.2);display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:13px;font-weight:700;color:var(--cyan);flex-shrink:0}
+.tstep-title{font-weight:700;font-size:14px;flex:1}
+.tstep-arr{font-size:10px;color:var(--muted);transition:transform .3s var(--T)}
+.tstep.open .tstep-arr{transform:rotate(180deg)}
+.tstep-body{max-height:0;overflow:hidden;transition:max-height .4s var(--T)}
+.tstep.open .tstep-body{max-height:600px}
+.tstep-content{padding:18px;border-top:1px solid var(--border)}
+.tstep-desc{font-size:13px;color:var(--muted);margin-bottom:12px;line-height:1.6}
+
+/* Code block tutorial */
+.tcode-wrap{position:relative;margin-bottom:12px}
+.tcode{background:#000;border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:14px;overflow-x:auto}
+.tcode pre{font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--cyan);white-space:pre;line-height:1.7}
+.tcode pre .cm{color:#475569}
+.tcopy{position:absolute;top:8px;right:8px;z-index:5;background:rgba(0,212,255,.1);border:1px solid rgba(0,212,255,.25);border-radius:6px;padding:4px 12px;font-size:10px;color:var(--cyan);cursor:pointer;font-family:'JetBrains Mono',monospace;font-weight:700;transition:all .2s;user-select:none}
+.tcopy:hover{background:rgba(0,212,255,.22)}
+.tcopy:active{transform:scale(.95)}
+.tcopy.ok{background:rgba(34,197,94,.15);border-color:rgba(34,197,94,.3);color:var(--success)}
+
+.tnote{background:rgba(245,158,11,.07);border:1px solid rgba(245,158,11,.2);border-radius:9px;padding:11px 14px;font-size:12px;color:#fbbf24;margin-top:10px;line-height:1.5}
+.tnote::before{content:'⚠️  '}
+.ttip{background:rgba(34,197,94,.06);border:1px solid rgba(34,197,94,.2);border-radius:9px;padding:11px 14px;font-size:12px;color:#86efac;margin-top:10px;line-height:1.5}
+.ttip::before{content:'💡  '}
+code{color:var(--cyan);font-family:'JetBrains Mono',monospace;background:rgba(0,0,0,.3);padding:1px 5px;border-radius:4px;font-size:12px}
+
+/* Provider tabs dalam tutorial */
+.ptabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:20px}
+.ptab{padding:7px 16px;border-radius:var(--radius-pill);font-size:12px;font-weight:600;border:1px solid var(--border);background:transparent;color:var(--muted);cursor:pointer;transition:all .2s;font-family:'DM Sans',sans-serif}
+.ptab.active{background:linear-gradient(90deg,var(--blue),var(--cyan));color:#fff;border-color:transparent}
+.ptab-content{display:none}
+.ptab-content.active{display:block;animation:pin .3s var(--T)}
+
+/* ─── BOTTOM NAV ─────────────────────────────── */
+.bnav{position:fixed;bottom:0;left:0;right:0;height:72px;background:rgba(2,6,23,.96);backdrop-filter:blur(20px);border-top:1px solid var(--border);z-index:100;display:flex;align-items:center;justify-content:center}
+.bnav-items{display:flex;gap:44px;align-items:center}
+.bnav-btn{background:none;border:none;cursor:pointer;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:3px;font-size:9px;font-weight:600;letter-spacing:.5px;transition:color .2s;font-family:'DM Sans',sans-serif}
+.bnav-btn:hover{color:var(--text)}
+.bnav-ico{font-size:18px}
+.fab{width:60px;height:60px;border-radius:50%;background:linear-gradient(135deg,var(--blue),var(--cyan));border:3px solid rgba(255,255,255,.2);box-shadow:0 8px 28px rgba(0,102,255,.45);cursor:pointer;display:flex;align-items:center;justify-content:center;margin-top:-44px;transition:all .3s var(--T);position:relative}
+.fab:hover{transform:scale(1.1);box-shadow:0 12px 36px rgba(0,102,255,.6)}
+.fab::before{content:'';position:absolute;inset:-8px;border-radius:50%;border:2px solid rgba(0,212,255,.25);animation:fabr 2s ease-in-out infinite}
+@keyframes fabr{0%,100%{transform:scale(1);opacity:.5}50%{transform:scale(1.15);opacity:0}}
+
+/* ─── CHAT MODAL ─────────────────────────────── */
+.chat-ov{position:fixed;inset:0;background:rgba(2,6,23,.85);backdrop-filter:blur(8px);z-index:200;display:none;align-items:flex-end;justify-content:center}
+.chat-ov.open{display:flex;animation:cfade .35s var(--T)}
+@keyframes cfade{from{opacity:0}to{opacity:1}}
+.chat-modal{width:100%;max-width:560px;height:78vh;background:#0d1526;border:1px solid var(--border);border-radius:24px 24px 0 0;display:flex;flex-direction:column;overflow:hidden;animation:cslide .4s var(--T)}
+@keyframes cslide{from{transform:translateY(100%)}to{transform:none}}
+.chat-hdr{padding:18px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px}
+.chat-av{width:38px;height:38px;border-radius:50%;background:linear-gradient(135deg,var(--blue),var(--cyan));display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0}
+.chat-name{font-weight:700;font-size:14px}
+.chat-stat{font-size:11px;color:var(--cyan)}
+.chat-close{margin-left:auto;width:30px;height:30px;border-radius:7px;background:var(--surface2);border:1px solid var(--border);color:var(--muted);cursor:pointer;font-size:14px;display:flex;align-items:center;justify-content:center;transition:all .2s}
+.chat-close:hover{border-color:var(--danger);color:var(--danger)}
+.qacts{display:flex;gap:7px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--border)}
+.qbtn{background:rgba(0,102,255,.1);border:1px solid rgba(0,102,255,.2);border-radius:var(--radius-pill);padding:5px 12px;font-size:11px;font-weight:600;color:var(--cyan);cursor:pointer;transition:all .2s;white-space:nowrap}
+.qbtn:hover{background:rgba(0,102,255,.22)}
+.chat-msgs{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:14px}
+.chat-msgs::-webkit-scrollbar{width:3px}
+.chat-msgs::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px}
+.msg{max-width:80%;display:flex;flex-direction:column;gap:3px}
+.msg.ai{align-self:flex-start}.msg.user{align-self:flex-end}
+.mbubble{padding:11px 14px;border-radius:14px;font-size:13px;line-height:1.6}
+.msg.ai .mbubble{background:var(--surface2);border:1px solid var(--border);border-bottom-left-radius:3px}
+.msg.user .mbubble{background:linear-gradient(135deg,var(--blue),rgba(0,212,255,.8));color:#fff;border-bottom-right-radius:3px}
+.mtime{font-size:10px;color:var(--muted);font-family:'JetBrains Mono',monospace}
+.msg.user .mtime{text-align:right}
+.typing{display:flex;gap:5px;padding:12px 14px;background:var(--surface2);border:1px solid var(--border);border-radius:14px 14px 14px 3px;width:fit-content}
+.typing span{width:7px;height:7px;border-radius:50%;background:var(--cyan);animation:tdot 1.2s infinite}
+.typing span:nth-child(2){animation-delay:.2s}.typing span:nth-child(3){animation-delay:.4s}
+@keyframes tdot{0%,60%,100%{transform:translateY(0);opacity:.4}30%{transform:translateY(-7px);opacity:1}}
+.chat-inp-w{padding:14px 16px;display:flex;gap:8px;border-top:1px solid var(--border)}
+.chat-inp{flex:1;background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:10px 14px;font-size:13px;color:var(--text);font-family:'DM Sans',sans-serif;outline:none;transition:border-color .2s}
+.chat-inp:focus{border-color:var(--cyan)}
+.chat-inp::placeholder{color:var(--muted)}
+.btn-send{width:40px;height:40px;border-radius:10px;background:linear-gradient(135deg,var(--blue),var(--cyan));border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:16px;transition:all .2s;flex-shrink:0}
+.btn-send:hover{transform:scale(1.06)}
+
+/* CONFIG */
+.cfg-ov{position:fixed;inset:0;background:rgba(2,6,23,.9);backdrop-filter:blur(12px);z-index:200;display:none;align-items:center;justify-content:center;padding:20px}
+.cfg-ov.open{display:flex;animation:cfade .3s var(--T)}
+.cfg-box{background:#0d1526;border:1px solid var(--border);border-radius:22px;padding:32px;max-width:440px;width:100%;max-height:90vh;overflow-y:auto}
+.cfg-title{font-family:'Syne',sans-serif;font-size:20px;font-weight:800;margin-bottom:4px}
+.cfg-sub{font-size:13px;color:var(--muted);margin-bottom:24px;line-height:1.5}
+.cfg-lbl{font-size:11px;font-weight:600;color:var(--muted);letter-spacing:.5px;display:block;margin-bottom:5px;font-family:'JetBrains Mono',monospace}
+.cfg-inp{width:100%;background:rgba(255,255,255,.04);border:1px solid var(--border);border-radius:9px;padding:11px 13px;font-size:13px;color:var(--text);font-family:'JetBrains Mono',monospace;outline:none;transition:border-color .2s;margin-bottom:14px}
+.cfg-inp:focus{border-color:var(--cyan)}
+.cfg-note{font-size:11px;color:var(--muted);margin-top:-10px;margin-bottom:14px;line-height:1.5}
+.cfg-acts{display:flex;gap:8px;margin-top:20px}
+.btn-save{flex:1;background:linear-gradient(135deg,var(--blue),var(--cyan));color:#fff;padding:12px;border-radius:9px;font-weight:700;font-size:14px;border:none;cursor:pointer;transition:all .2s}
+.btn-save:hover{transform:scale(1.02)}
+.btn-cancel{background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:12px 18px;border-radius:9px;font-size:13px;font-weight:600;cursor:pointer;transition:all .2s}
+.btn-cancel:hover{border-color:var(--border2)}
+
+/* NOTIF */
+.notif-c{position:fixed;top:80px;right:16px;z-index:400;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+.notif-item{background:#0d1526;border:1px solid var(--border);border-radius:11px;padding:11px 14px;min-width:260px;display:flex;align-items:center;gap:10px;box-shadow:0 8px 28px rgba(0,0,0,.4);animation:nslide .35s var(--T)}
+.notif-item.success{border-color:rgba(34,197,94,.3)}.notif-item.error{border-color:rgba(239,68,68,.3)}
+@keyframes nslide{from{transform:translateX(100%);opacity:0}to{transform:none;opacity:1}}
+.ntitle{font-weight:700;font-size:13px}.nmsg{font-size:11px;color:var(--muted);margin-top:1px}
+
+/* OFFLINE */
+.offline-bar{position:fixed;top:68px;left:0;right:0;background:rgba(239,68,68,.1);border-bottom:1px solid rgba(239,68,68,.25);padding:7px;text-align:center;font-size:12px;color:var(--danger);z-index:99;display:none}
+.offline-bar.show{display:block}
+
+@media(max-width:640px){
+  .nav-tabs{display:none}
+  .toggles{grid-template-columns:1fr}
+  .provider-grid{grid-template-columns:1fr 1fr}
+  .tut-htitle{font-size:20px}
+}
+</style>
+</head>
+<body>
+
+<!-- LOADER -->
+<div id="loader">
+  <canvas id="lc"></canvas>
+  <div class="lbox">
+    <div class="ltitle">XDEPLOY</div>
+    <div class="lbar-w"><div class="lbar" id="lbar"></div></div>
+    <div class="ltxt" id="ltxt">MEMUAT SISTEM</div>
+  </div>
+</div>
+
+<div class="offline-bar" id="offbar">⚠ Tidak ada koneksi internet</div>
+
+<!-- HEADER -->
+<header id="hdr">
+  <a href="#" class="logo">
+    <svg class="logo-icon" viewBox="0 0 40 40" fill="none">
+      <defs><linearGradient id="lg" x1="0" y1="0" x2="40" y2="40" gradientUnits="userSpaceOnUse"><stop stop-color="#00d4ff"/><stop offset="1" stop-color="#0066ff"/></linearGradient></defs>
+      <circle cx="20" cy="20" r="18" stroke="url(#lg)" stroke-width="1.5"/>
+      <rect x="12" y="14" width="16" height="14" rx="4" fill="url(#lg)" opacity=".12" stroke="url(#lg)" stroke-width="1.2"/>
+      <circle cx="16" cy="20" r="2" fill="#00d4ff" style="filter:drop-shadow(0 0 5px #00d4ff)"/>
+      <circle cx="24" cy="20" r="2" fill="#00d4ff" style="filter:drop-shadow(0 0 5px #00d4ff)"/>
+      <path d="M16.5 25.5 Q20 28 23.5 25.5" stroke="url(#lg)" stroke-width="1.2" stroke-linecap="round" fill="none"/>
+      <line x1="20" y1="7" x2="20" y2="14" stroke="url(#lg)" stroke-width="1.2"/>
+      <circle cx="20" cy="6" r="1.5" fill="#00d4ff"/>
+    </svg>
+    <span class="logo-name">XDEPLOY</span>
+  </a>
+
+  <nav class="nav-tabs">
+    <button class="nav-tab active" onclick="switchTab('deploy')">DEPLOY FILE</button>
+    <button class="nav-tab" onclick="switchTab('ai')">AI GENERATOR</button>
+  </nav>
+
+  <div class="header-right">
+    <div class="sdot" id="sdot"></div>
+    <span class="slabel" id="slabel">OFFLINE</span>
+    <button class="btn-cfg" onclick="openCfg()">⚙ CONFIG</button>
+    <!-- TOMBOL TUTORIAL ? -->
+    <button class="btn-help" onclick="openTutorial()" title="Tutorial Setup Server AI">?</button>
+  </div>
+</header>
+
+<!-- MAIN -->
+<main>
+  <div class="hero">
+    <div class="hero-badge">NEURAL DEPLOYMENT ENGINE v3.0</div>
+    <h1>Deploy Website<br><span>Dalam Hitungan Detik</span></h1>
+    <p>Zero-config. Tanpa signup. Tanpa kartu kredit. Upload file atau describe ideamu dan kami langsung deploy pakai AI.</p>
+    <div class="hero-stats">
+      <div><div class="stat-num">60s</div><div class="stat-lbl">RATA-RATA DEPLOY</div></div>
+      <div><div class="stat-num">99.9%</div><div class="stat-lbl">UPTIME</div></div>
+      <div><div class="stat-num">∞</div><div class="stat-lbl">DEPLOY GRATIS</div></div>
+      <div><div class="stat-num">4</div><div class="stat-lbl">AI PROVIDER</div></div>
+    </div>
+  </div>
+
+  <div class="workspace">
+    <div class="ws-bar">
+      <div class="wsd"></div><div class="wsd"></div><div class="wsd"></div>
+      <span class="ws-title" id="wstitle">DEPLOY FILE // DRAG & DROP</span>
+    </div>
+
+    <!-- MOBILE TABS -->
+    <div style="display:none;padding:14px 18px 0;gap:7px" id="mtabs">
+      <button class="nav-tab active" style="flex:1;border-radius:var(--radius-pill)" onclick="switchTab('deploy')">DEPLOY FILE</button>
+      <button class="nav-tab" style="flex:1;border-radius:var(--radius-pill)" onclick="switchTab('ai')">AI GENERATOR</button>
+    </div>
+
+    <!-- PANEL DEPLOY -->
+    <div class="panel active" id="panel-deploy">
+      <div class="dropzone" id="dz" tabindex="0" onclick="document.getElementById('fi').click()" ondragover="doDragOver(event)" ondragleave="doDragLeave()" ondrop="doDrop(event)" onkeydown="if(event.key==='Enter')document.getElementById('fi').click()">
+        <span class="upload-icon">📦</span>
+        <h3>Drop file kamu di sini</h3>
+        <p>atau klik untuk browse dari perangkat</p>
+        <div class="ftypes">
+          <span class="ftbadge">HTML</span><span class="ftbadge">CSS</span><span class="ftbadge">JS</span>
+          <span class="ftbadge">ZIP</span><span class="ftbadge">IMG</span>
+        </div>
+      </div>
+      <input type="file" id="fi" multiple accept=".html,.htm,.css,.js,.zip,.json,.svg,.png,.jpg,.jpeg,.gif,.webp,.ico,.txt,.md" onchange="onFileSelect(event)">
+      <div class="file-list" id="flist"></div>
+      <button class="btn btn-primary" id="deploy-btn" style="display:none" onclick="deployFiles()">
+        <div class="spin"></div><span class="btxt">🚀 DEPLOY SEKARANG</span>
+      </button>
+      <div class="prog-box" id="pp-deploy"></div>
+      <div class="result-box" id="rr-deploy"></div>
+    </div>
+
+    <!-- PANEL AI -->
+    <div class="panel" id="panel-ai">
+      <textarea class="ai-ta" id="ai-prompt" maxlength="2000" placeholder="Deskripsikan website impianmu... (contoh: 'Portfolio fotografer profesional dengan tema gelap, galeri grid, animasi halus, dan form kontak')" oninput="updCC()"></textarea>
+      <div class="tafoot">
+        <span style="font-size:11px;color:var(--muted)">Semakin detail → hasil semakin bagus</span>
+        <span class="ccount" id="ccount">0 / 2000</span>
+      </div>
+      <div class="chips" id="chips-list">
+        <button class="chip" onclick="useChip(this)">🛒 E-commerce</button>
+        <button class="chip" onclick="useChip(this)">📸 Portfolio foto</button>
+        <button class="chip" onclick="useChip(this)">📝 Blog dark mode</button>
+        <button class="chip" onclick="useChip(this)">📊 Dashboard SaaS</button>
+        <button class="chip" onclick="useChip(this)">🎮 Game landing page</button>
+        <button class="chip" onclick="useChip(this)">🍕 Menu restoran</button>
+        <button class="chip" onclick="useChip(this)">🏢 Company profile</button>
+        <button class="chip" onclick="useChip(this)">📱 App landing page</button>
+      </div>
+      <div class="acc" id="adv-acc">
+        <div class="acc-hdr" onclick="toggleAcc()" tabindex="0" onkeydown="if(event.key==='Enter')toggleAcc()">
+          <span>⚙ OPSI LANJUTAN</span><span class="acc-arr">▼</span>
+        </div>
+        <div class="acc-body">
+          <div class="acc-content">
+            <div>
+              <div class="opt-lbl">WARNA</div>
+              <div class="cpresets">
+                <button class="cpre sel" data-s="cyberpunk" onclick="selScheme(this)">CYBERPUNK</button>
+                <button class="cpre" data-s="ocean" onclick="selScheme(this)">OCEAN</button>
+                <button class="cpre" data-s="sunset" onclick="selScheme(this)">SUNSET</button>
+                <input type="color" value="#0066ff" id="ccolor" style="width:36px;height:30px;border-radius:var(--radius-pill);border:2px solid var(--border);cursor:pointer;background:none">
+              </div>
+            </div>
+            <div>
+              <div class="opt-lbl">LAYOUT</div>
+              <div class="layouts">
+                <button class="layopt sel" data-l="grid" onclick="selLayout(this)"><span>⊞</span>Grid</button>
+                <button class="layopt" data-l="minimal" onclick="selLayout(this)"><span>▭</span>Minimal</button>
+                <button class="layopt" data-l="brutalist" onclick="selLayout(this)"><span>◈</span>Brutalist</button>
+                <button class="layopt" data-l="glass" onclick="selLayout(this)"><span>◎</span>Glass</button>
+              </div>
+            </div>
+            <div>
+              <div class="opt-lbl">FITUR</div>
+              <div class="toggles">
+                <div class="tog-item"><span>🌙 Dark Mode</span><label class="tog"><input type="checkbox" id="f-dark" checked><span class="tslider"></span></label></div>
+                <div class="tog-item"><span>✨ Animasi</span><label class="tog"><input type="checkbox" id="f-anim" checked><span class="tslider"></span></label></div>
+                <div class="tog-item"><span>🔍 SEO</span><label class="tog"><input type="checkbox" id="f-seo" checked><span class="tslider"></span></label></div>
+                <div class="tog-item"><span>📱 PWA</span><label class="tog"><input type="checkbox" id="f-pwa"><span class="tslider"></span></label></div>
+                <div class="tog-item"><span>📬 Form Kontak</span><label class="tog"><input type="checkbox" id="f-form"><span class="tslider"></span></label></div>
+                <div class="tog-item"><span>⚡ Performa</span><label class="tog"><input type="checkbox" id="f-perf" checked><span class="tslider"></span></label></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <button class="btn btn-ai" id="gen-btn" onclick="doGenerate()">
+        <div class="spin"></div><span class="btxt">🧠 GENERATE DENGAN AI</span>
+      </button>
+      <div class="prog-box" id="pp-ai"></div>
+      <div class="result-box" id="rr-ai"></div>
+    </div>
+  </div>
+</main>
+
+<!-- BOTTOM NAV -->
+<div class="bnav">
+  <div class="bnav-items">
+    <button class="bnav-btn" onclick="openTutorial()"><span class="bnav-ico">📚</span>TUTORIAL</button>
+    <button class="fab" onclick="openChat()">🤖</button>
+    <button class="bnav-btn" onclick="openCfg()"><span class="bnav-ico">⚙️</span>CONFIG</button>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════ -->
+<!-- TUTORIAL MODAL                              -->
+<!-- ═══════════════════════════════════════════ -->
+<div class="tut-overlay" id="tut-overlay">
+  <div class="tut-wrap">
+
+    <!-- Header Tutorial -->
+    <div class="tut-header">
+      <div class="tut-logo">🤖</div>
+      <div>
+        <div class="tut-htitle">Panduan Setup Server AI</div>
+        <div class="tut-hsub">Pilih provider AI gratis & pasang di Termux dalam 5 menit</div>
+      </div>
+      <button class="tut-close" onclick="closeTutorial()">✕</button>
+    </div>
+
+    <!-- Provider Cards -->
+    <div class="provider-section">
+      <div class="section-title">🆓 Pilih AI Provider Gratis</div>
+      <div class="section-sub">Semua gratis. Server otomatis fallback ke provider berikutnya jika satu gagal.</div>
+      <div class="provider-grid">
+        <div class="pcard active" onclick="selectProvider('groq')">
+          <div class="pcard-logo" style="background:rgba(249,115,22,.15);border:1px solid rgba(249,115,22,.25)">⚡</div>
+          <div class="pcard-name">Groq</div>
+          <div class="pcard-desc">Super cepat. Model Llama 3 & Mixtral. Gratis hingga 14.400 req/hari.</div>
+          <span class="pcard-badge">✓ GRATIS SELAMANYA</span>
+        </div>
+        <div class="pcard" onclick="selectProvider('gemini')">
+          <div class="pcard-logo" style="background:rgba(59,130,246,.15);border:1px solid rgba(59,130,246,.25)">💎</div>
+          <div class="pcard-name">Google Gemini</div>
+          <div class="pcard-desc">Model Gemini 1.5 Flash. Gratis 1.500 req/hari. Context window besar.</div>
+          <span class="pcard-badge">✓ GRATIS SELAMANYA</span>
+        </div>
+        <div class="pcard" onclick="selectProvider('openrouter')">
+          <div class="pcard-logo" style="background:rgba(139,92,246,.15);border:1px solid rgba(139,92,246,.25)">🔀</div>
+          <div class="pcard-name">OpenRouter</div>
+          <div class="pcard-desc">Akses 50+ model sekaligus. Ada model gratis seperti Mistral & Phi.</div>
+          <span class="pcard-badge warn">⚠ BEBERAPA GRATIS</span>
+        </div>
+        <div class="pcard" onclick="selectProvider('anthropic')">
+          <div class="pcard-logo" style="background:rgba(234,179,8,.15);border:1px solid rgba(234,179,8,.25)">🧠</div>
+          <div class="pcard-name">Anthropic</div>
+          <div class="pcard-desc">Claude 3.5 Sonnet. Kualitas terbaik. Ada free trial $5 untuk akun baru.</div>
+          <span class="pcard-badge warn">💳 FREE TRIAL</span>
+        </div>
+      </div>
+
+      <!-- Link daftar per provider -->
+      <div class="ptabs">
+        <button class="ptab active" onclick="selPtab(this,'groq')">⚡ Groq</button>
+        <button class="ptab" onclick="selPtab(this,'gemini')">💎 Gemini</button>
+        <button class="ptab" onclick="selPtab(this,'openrouter')">🔀 OpenRouter</button>
+        <button class="ptab" onclick="selPtab(this,'anthropic')">🧠 Anthropic</button>
+      </div>
+
+      <div class="ptab-content active" id="ptc-groq">
+        <div style="background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:16px;font-size:13px;color:var(--muted);line-height:1.7">
+          Daftar gratis di <a href="https://console.groq.com" target="_blank" style="color:var(--cyan)">console.groq.com</a> → masuk → klik <strong style="color:var(--text)">API Keys</strong> di sidebar → klik <strong style="color:var(--text)">Create API Key</strong> → copy key-nya → paste ke <code>.env</code> di baris <code>GROQ_API_KEY=</code>
+          <div class="ttip">Model terbaik untuk generate website: <code>llama-3.3-70b-versatile</code></div>
+        </div>
+      </div>
+      <div class="ptab-content" id="ptc-gemini">
+        <div style="background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:16px;font-size:13px;color:var(--muted);line-height:1.7">
+          Buka <a href="https://aistudio.google.com/app/apikey" target="_blank" style="color:var(--cyan)">aistudio.google.com/app/apikey</a> → login akun Google → klik <strong style="color:var(--text)">Create API Key</strong> → pilih project → copy key → paste ke <code>.env</code> di baris <code>GEMINI_API_KEY=</code>
+          <div class="ttip">Model yang dipakai: <code>gemini-1.5-flash</code> — gratis 1500 req/hari</div>
+        </div>
+      </div>
+      <div class="ptab-content" id="ptc-openrouter">
+        <div style="background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:16px;font-size:13px;color:var(--muted);line-height:1.7">
+          Daftar di <a href="https://openrouter.ai" target="_blank" style="color:var(--cyan)">openrouter.ai</a> → klik <strong style="color:var(--text)">Keys</strong> → <strong style="color:var(--text)">Create Key</strong> → copy key → paste ke <code>.env</code> di baris <code>OPENROUTER_API_KEY=</code>
+          <div class="ttip">Model gratis tersedia: <code>mistralai/mistral-7b-instruct:free</code> dan <code>microsoft/phi-3-mini-128k-instruct:free</code></div>
+        </div>
+      </div>
+      <div class="ptab-content" id="ptc-anthropic">
+        <div style="background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:16px;font-size:13px;color:var(--muted);line-height:1.7">
+          Buka <a href="https://console.anthropic.com" target="_blank" style="color:var(--cyan)">console.anthropic.com</a> → daftar → verifikasi nomor HP → masuk → klik <strong style="color:var(--text)">API Keys</strong> → <strong style="color:var(--text)">Create Key</strong> → copy → paste ke <code>.env</code> di baris <code>ANTHROPIC_API_KEY=</code>
+          <div class="tnote">Butuh verifikasi kartu kredit untuk dapat $5 free credit. Kartu tidak langsung ditagih.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Steps Termux -->
+    <div>
+      <div class="section-title">📱 Setup di Termux Step by Step</div>
+      <div class="section-sub">Ikuti urutan ini. Copy tiap perintah lalu paste ke Termux.</div>
+      <div class="tut-steps">
+
+        <div class="tstep open" id="ts1">
+          <div class="tstep-hdr" onclick="toggleTStep('ts1')">
+            <div class="tstep-num">A</div>
+            <div class="tstep-title">Install Package yang Dibutuhkan</div>
+            <span class="tstep-arr">▼</span>
+          </div>
+          <div class="tstep-body">
+            <div class="tstep-content">
+              <div class="tstep-desc">Install Python, Node.js, Nano, dan Surge CLI sekaligus.</div>
+              <div class="tcode-wrap">
+                <button class="tcopy" onclick="tcopy(this)">COPY</button>
+                <div class="tcode"><pre>pkg install python git nodejs nano -y</pre></div>
+              </div>
+              <div class="tcode-wrap" style="margin-top:10px">
+                <button class="tcopy" onclick="tcopy(this)">COPY</button>
+                <div class="tcode"><pre>npm install -g surge</pre></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="tstep" id="ts2">
+          <div class="tstep-hdr" onclick="toggleTStep('ts2')">
+            <div class="tstep-num">B</div>
+            <div class="tstep-title">Buat Folder & Virtual Environment Python</div>
+            <span class="tstep-arr">▼</span>
+          </div>
+          <div class="tstep-body">
+            <div class="tstep-content">
+              <div class="tstep-desc">Jalankan satu per satu.</div>
+              <div class="tcode-wrap">
+                <button class="tcopy" onclick="tcopy(this)">COPY</button>
+                <div class="tcode"><pre>mkdir xdeploy-server
+cd xdeploy-server
+python -m venv venv
+source venv/bin/activate</pre></div>
+              </div>
+              <div class="ttip">Setiap buka Termux baru jalankan lagi: <code>cd xdeploy-server && source venv/bin/activate</code></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="tstep" id="ts3">
+          <div class="tstep-hdr" onclick="toggleTStep('ts3')">
+            <div class="tstep-num">C</div>
+            <div class="tstep-title">Install Library Python</div>
+            <span class="tstep-arr">▼</span>
+          </div>
+          <div class="tstep-body">
+            <div class="tstep-content">
+              <div class="tstep-desc">Tidak ada htmlmin — sudah diganti pure Python, tidak akan error.</div>
+              <div class="tcode-wrap">
+                <button class="tcopy" onclick="tcopy(this)">COPY</button>
+                <div class="tcode"><pre>pip install flask flask-cors flask-socketio requests python-dotenv anthropic groq gunicorn eventlet</pre></div>
+              </div>
+              <div class="tnote">Proses ini butuh beberapa menit. Pastikan internet stabil.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="tstep" id="ts4">
+          <div class="tstep-hdr" onclick="toggleTStep('ts4')">
+            <div class="tstep-num">D</div>
+            <div class="tstep-title">Buat File .env (isi API Key di sini)</div>
+            <span class="tstep-arr">▼</span>
+          </div>
+          <div class="tstep-body">
+            <div class="tstep-content">
+              <div class="tstep-desc">Buka nano dulu:</div>
+              <div class="tcode-wrap">
+                <button class="tcopy" onclick="tcopy(this)">COPY</button>
+                <div class="tcode"><pre>nano .env</pre></div>
+              </div>
+              <div class="tstep-desc" style="margin-top:12px">Setelah nano terbuka, paste semua ini lalu isi minimal satu API key:</div>
+              <div class="tcode-wrap">
+                <button class="tcopy" onclick="tcopy(this)">COPY</button>
+                <div class="tcode"><pre>FLASK_PORT=5000
+SECRET_KEY=xdeploy-secret-2024
+
+<span class="cm"># Isi SALAH SATU atau SEMUA (makin banyak makin baik)</span>
+GROQ_API_KEY=gsk_GANTI_DENGAN_KEY_KAMU
+GEMINI_API_KEY=AIza_GANTI_DENGAN_KEY_KAMU
+OPENROUTER_API_KEY=sk-or-GANTI_DENGAN_KEY_KAMU
+ANTHROPIC_API_KEY=sk-ant-GANTI_DENGAN_KEY_KAMU
+
+<span class="cm"># Provider deploy (surge paling mudah)</span>
+SURGE_TOKEN=
+NETLIFY_TOKEN=
+VERCEL_TOKEN=
+
+RATE_LIMIT_PER_MINUTE=10
+MAX_FILE_SIZE=52428800</pre></div>
+              </div>
+              <div class="ttip">Simpan di nano: tekan <code>Ctrl+O</code> → Enter → <code>Ctrl+X</code></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="tstep" id="ts5">
+          <div class="tstep-hdr" onclick="toggleTStep('ts5')">
+            <div class="tstep-num">E</div>
+            <div class="tstep-title">Copy server.py ke Termux</div>
+            <span class="tstep-arr">▼</span>
+          </div>
+          <div class="tstep-body">
+            <div class="tstep-content">
+              <div class="tstep-desc">Download server.py dari tombol di bawah ke folder Downloads Android, lalu:</div>
+              <div class="tcode-wrap">
+                <button class="tcopy" onclick="tcopy(this)">COPY</button>
+                <div class="tcode"><pre>termux-setup-storage</pre></div>
+              </div>
+              <div class="tcode-wrap" style="margin-top:10px">
+                <button class="tcopy" onclick="tcopy(this)">COPY</button>
+                <div class="tcode"><pre>cp /sdcard/Download/server.py ~/xdeploy-server/server.py</pre></div>
+              </div>
+              <div style="margin-top:14px">
+                <button onclick="dlServer()" style="background:linear-gradient(135deg,var(--blue),var(--cyan));color:#fff;border:none;padding:10px 20px;border-radius:9px;font-size:13px;font-weight:700;cursor:pointer;transition:all .2s" onmouseover="this.style.transform='scale(1.03)'" onmouseout="this.style.transform='none'">⬇ Download server.py</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="tstep" id="ts6">
+          <div class="tstep-hdr" onclick="toggleTStep('ts6')">
+            <div class="tstep-num">F</div>
+            <div class="tstep-title">Jalankan Server</div>
+            <span class="tstep-arr">▼</span>
+          </div>
+          <div class="tstep-body">
+            <div class="tstep-content">
+              <div class="tstep-desc">Pastikan prompt ada tulisan <code>(venv)</code> sebelum jalankan ini.</div>
+              <div class="tcode-wrap">
+                <button class="tcopy" onclick="tcopy(this)">COPY</button>
+                <div class="tcode"><pre>gunicorn -k eventlet -w 1 --bind 0.0.0.0:5000 --access-logfile access.log --error-logfile error.log server:app</pre></div>
+              </div>
+              <div class="ttip">Berhasil jika muncul: <code>Listening at: http://0.0.0.0:5000</code></div>
+              <div class="tnote">Jangan tutup Termux! Aktifkan Wake Lock di notifikasi Termux supaya tidak mati.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="tstep" id="ts7">
+          <div class="tstep-hdr" onclick="toggleTStep('ts7')">
+            <div class="tstep-num">G</div>
+            <div class="tstep-title">Cari IP & Sambungkan ke Xdeploy</div>
+            <span class="tstep-arr">▼</span>
+          </div>
+          <div class="tstep-body">
+            <div class="tstep-content">
+              <div class="tstep-desc">Buka tab Termux baru, cari IP Android kamu:</div>
+              <div class="tcode-wrap">
+                <button class="tcopy" onclick="tcopy(this)">COPY</button>
+                <div class="tcode"><pre>ip addr show wlan0 | grep 'inet '</pre></div>
+              </div>
+              <div class="ttip">Contoh output: <code>inet 192.168.1.105</code> → masukkan <code>http://192.168.1.105:5000</code> ke tombol <strong>⚙ CONFIG</strong> di header Xdeploy.</div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Troubleshooting -->
+    <div style="margin-top:40px">
+      <div class="section-title">🔧 Troubleshooting</div>
+      <div class="section-sub">Error umum dan cara ngatasinnya.</div>
+      <div class="tut-steps">
+        <div class="tstep" id="tr1">
+          <div class="tstep-hdr" onclick="toggleTStep('tr1')">
+            <div class="tstep-num" style="font-size:16px">!</div>
+            <div class="tstep-title">Port 5000 sudah dipakai</div>
+            <span class="tstep-arr">▼</span>
+          </div>
+          <div class="tstep-body"><div class="tstep-content">
+            <div class="tcode-wrap"><button class="tcopy" onclick="tcopy(this)">COPY</button><div class="tcode"><pre>pkill -f gunicorn</pre></div></div>
+          </div></div>
+        </div>
+        <div class="tstep" id="tr2">
+          <div class="tstep-hdr" onclick="toggleTStep('tr2')">
+            <div class="tstep-num" style="font-size:16px">!</div>
+            <div class="tstep-title">ModuleNotFoundError</div>
+            <span class="tstep-arr">▼</span>
+          </div>
+          <div class="tstep-body"><div class="tstep-content">
+            <div class="tcode-wrap"><button class="tcopy" onclick="tcopy(this)">COPY</button><div class="tcode"><pre>source ~/xdeploy-server/venv/bin/activate
+pip install flask flask-cors flask-socketio requests python-dotenv anthropic groq gunicorn eventlet</pre></div></div>
+          </div></div>
+        </div>
+        <div class="tstep" id="tr3">
+          <div class="tstep-hdr" onclick="toggleTStep('tr3')">
+            <div class="tstep-num" style="font-size:16px">!</div>
+            <div class="tstep-title">Cek log error server</div>
+            <span class="tstep-arr">▼</span>
+          </div>
+          <div class="tstep-body"><div class="tstep-content">
+            <div class="tcode-wrap"><button class="tcopy" onclick="tcopy(this)">COPY</button><div class="tcode"><pre>cat ~/xdeploy-server/error.log</pre></div></div>
+          </div></div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- NOTIFIKASI -->
+<div class="notif-c" id="notif-c"></div>
+
+<!-- CHAT MODAL -->
+<div class="chat-ov" id="chat-ov" onclick="if(event.target===this)closeChat()">
+  <div class="chat-modal">
+    <div class="chat-hdr">
+      <div class="chat-av">🤖</div>
+      <div><div class="chat-name">XDEPLOY AI</div><div class="chat-stat">● Online</div></div>
+      <button class="chat-close" onclick="closeChat()">✕</button>
+    </div>
+    <div class="qacts">
+      <button class="qbtn" onclick="qact('Buatkan portfolio fotografer profesional')">📸 Portfolio</button>
+      <button class="qbtn" onclick="qact('Buatkan landing page SaaS modern')">🚀 SaaS</button>
+      <button class="qbtn" onclick="qact('Buatkan toko online dengan katalog produk')">🛒 Toko</button>
+    </div>
+    <div class="chat-msgs" id="chat-msgs">
+      <div class="msg ai"><div class="mbubble">👋 Halo! Saya Xdeploy AI. Deskripsikan website yang kamu mau dan saya bantu generate + deploy langsung! Mau buat apa hari ini?</div><div class="mtime">Sekarang</div></div>
+    </div>
+    <div class="chat-inp-w">
+      <input class="chat-inp" id="chat-inp" placeholder="Tanya atau deskripsikan website kamu..." onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendChat()}">
+      <button class="btn-send" onclick="sendChat()">➤</button>
+    </div>
+  </div>
+</div>
+
+<!-- CONFIG MODAL -->
+<div class="cfg-ov" id="cfg-ov" onclick="if(event.target===this)closeCfg()">
+  <div class="cfg-box">
+    <div class="cfg-title">⚙ Konfigurasi Server</div>
+    <div class="cfg-sub">Masukkan alamat server Termux kamu. Pastikan server sudah berjalan.</div>
+    <label class="cfg-lbl">URL SERVER</label>
+    <input class="cfg-inp" id="cfg-url" type="url" value="http://192.168.1.100:5000" placeholder="http://192.168.x.x:5000">
+    <div class="cfg-note">Cari IP kamu di Termux: <code>ip addr show wlan0 | grep 'inet '</code></div>
+    <label class="cfg-lbl">PROVIDER UTAMA</label>
+    <select class="cfg-inp" id="cfg-prov">
+      <option value="surge">Surge.sh (Direkomendasikan)</option>
+      <option value="netlify">Netlify</option>
+      <option value="vercel">Vercel</option>
+    </select>
+    <label class="cfg-lbl">SUBDOMAIN KUSTOM (opsional)</label>
+    <input class="cfg-inp" id="cfg-domain" type="text" placeholder="nama-website-kamu" maxlength="40">
+    <div class="cfg-note">Kosongkan untuk nama otomatis (contoh: xdeploy-a7b3c9d1.surge.sh)</div>
+    <div class="cfg-acts">
+      <button class="btn-cancel" onclick="closeCfg()">Batal</button>
+      <button class="btn-save" onclick="saveCfg()">💾 Simpan & Sambungkan</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── CONFIG ──────────────────────────────────
+const CFG = {
+  url:      localStorage.getItem('xd_url')    || 'http://192.168.1.100:5000',
+  provider: localStorage.getItem('xd_prov')  || 'surge',
+  domain:   localStorage.getItem('xd_domain')|| '',
+};
+const S = { files:[], tab:'deploy', scheme:'cyberpunk', layout:'grid', deploying:false };
+const STEPS = [
+  {id:'s1',lbl:'Inisialisasi deployment engine'},
+  {id:'s2',lbl:'AI sedang membuat website'},
+  {id:'s3',lbl:'Optimasi kode & aset'},
+  {id:'s4',lbl:'Upload ke CDN global'},
+  {id:'s5',lbl:'Finalisasi & go live'},
+];
+
+// ── LOADER ──────────────────────────────────
+(function(){
+  const canvas = document.getElementById('lc');
+  const R = new THREE.WebGLRenderer({canvas,antialias:true,alpha:true});
+  R.setPixelRatio(Math.min(devicePixelRatio,2));
+  R.setSize(innerWidth,innerHeight);
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(0x020617,.025);
+  const cam = new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.1,100);
+  cam.position.z = 4;
+  const ico = new THREE.Mesh(new THREE.IcosahedronGeometry(1.5,1),new THREE.MeshBasicMaterial({wireframe:true,color:0x00d4ff,transparent:true,opacity:.45}));
+  const ico2 = new THREE.Mesh(new THREE.IcosahedronGeometry(.75,0),new THREE.MeshBasicMaterial({wireframe:true,color:0x0066ff,transparent:true,opacity:.3}));
+  const pg = new THREE.BufferGeometry();
+  const pa = new Float32Array(600*3);
+  for(let i=0;i<600;i++){const r=2+Math.random()*4,t=Math.random()*Math.PI*2,p=Math.acos(2*Math.random()-1);pa[i*3]=r*Math.sin(p)*Math.cos(t);pa[i*3+1]=r*Math.sin(p)*Math.sin(t);pa[i*3+2]=r*Math.cos(p)}
+  pg.setAttribute('position',new THREE.BufferAttribute(pa,3));
+  const pts = new THREE.Points(pg,new THREE.PointsMaterial({color:0x00d4ff,size:.04,transparent:true,opacity:.5,sizeAttenuation:true}));
+  scene.add(ico,ico2,pts);
+  let t=0;
+  const loop=()=>{
+    t+=.01;ico.rotation.x+=.001;ico.rotation.y+=.002;ico2.rotation.x-=.002;ico2.rotation.y+=.003;pts.rotation.y+=.001;
+    ico.scale.setScalar(Math.sin(t)*.07+1);R.render(scene,cam);
+    if(document.getElementById('loader').style.display!=='none')requestAnimationFrame(loop);
+  };loop();
+  window.addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();R.setSize(innerWidth,innerHeight)});
+  const bar=document.getElementById('lbar'),txt=document.getElementById('ltxt');
+  const msgs=['MEMUAT MODUL','MENYAMBUNGKAN AI','SISTEM SIAP'];
+  let p=0;
+  const iv=setInterval(()=>{
+    p+=2;bar.style.width=p+'%';
+    if(p===40)txt.textContent=msgs[0];
+    if(p===70)txt.textContent=msgs[1];
+    if(p>=100){clearInterval(iv);txt.textContent=msgs[2];setTimeout(hideLoader,300)}
+  },55);
+})();
+function hideLoader(){
+  const l=document.getElementById('loader');
+  l.classList.add('out');
+  setTimeout(()=>l.style.display='none',500);
+  checkServer();
+  initSocket();
+  if(innerWidth<=640){document.getElementById('mtabs').style.display='flex'}
+}
+
+// ── SERVER ───────────────────────────────────
+let socket=null;
+async function checkServer(){
+  try{
+    const r=await fetch(CFG.url+'/api/health',{signal:AbortSignal.timeout(4000)});
+    if(r.ok){setServerStatus(true)}else throw 0;
+  }catch{setServerStatus(false)}
+}
+function setServerStatus(on){
+  document.getElementById('sdot').style.background=on?'var(--success)':'var(--danger)';
+  document.getElementById('sdot').style.boxShadow=on?'0 0 8px var(--success)':'0 0 8px var(--danger)';
+  document.getElementById('slabel').textContent=on?'SERVER ONLINE':'SERVER OFFLINE';
+}
+function initSocket(){
+  try{
+    socket=io(CFG.url,{transports:['websocket','polling'],timeout:5000,reconnectionAttempts:2});
+    socket.on('connect',()=>setServerStatus(true));
+    socket.on('disconnect',()=>setServerStatus(false));
+    socket.on('deployment_complete',d=>finishDeploy(d));
+    socket.on('deployment_failed',d=>failDeploy(d));
+  }catch(e){}
+}
+
+// ── TABS ─────────────────────────────────────
+function switchTab(t){
+  S.tab=t;
+  document.querySelectorAll('.nav-tab').forEach(b=>{
+    b.classList.toggle('active',b.textContent.includes(t==='deploy'?'DEPLOY':'AI'));
+  });
+  document.getElementById('panel-deploy').classList.toggle('active',t==='deploy');
+  document.getElementById('panel-ai').classList.toggle('active',t==='ai');
+  document.getElementById('wstitle').textContent=t==='deploy'?'DEPLOY FILE // DRAG & DROP':'AI GENERATOR // NEURAL ENGINE';
+}
+
+// ── FILE HANDLING ────────────────────────────
+const ICONS={html:'🌐',htm:'🌐',css:'🎨',js:'⚡',json:'📋',zip:'📦',png:'🖼️',jpg:'🖼️',jpeg:'🖼️',gif:'🖼️',webp:'🖼️',svg:'🎭',ico:'⭐',txt:'📄',md:'📝'};
+function doDragOver(e){e.preventDefault();document.getElementById('dz').classList.add('drag-over')}
+function doDragLeave(){document.getElementById('dz').classList.remove('drag-over')}
+function doDrop(e){e.preventDefault();doDragLeave();addFiles(Array.from(e.dataTransfer.files))}
+function onFileSelect(e){addFiles(Array.from(e.target.files))}
+function addFiles(files){
+  files.forEach(f=>{
+    const ext=f.name.split('.').pop().toLowerCase();
+    const ok=['html','htm','css','js','zip','json','svg','png','jpg','jpeg','gif','webp','ico','txt','md'];
+    if(!ok.includes(ext)){notify('error','Format tidak didukung',f.name);return}
+    if(f.size>52428800){notify('error','File terlalu besar',f.name+' melebihi 50MB');return}
+    if(!S.files.find(x=>x.name===f.name&&x.size===f.size))S.files.push(f);
+  });
+  renderFiles();
+  document.getElementById('deploy-btn').style.display=S.files.length?'flex':'none';
+}
+function renderFiles(){
+  const l=document.getElementById('flist');l.innerHTML='';
+  S.files.forEach((f,i)=>{
+    const ext=f.name.split('.').pop().toLowerCase();
+    const sz=f.size<1048576?(f.size/1024).toFixed(1)+'KB':(f.size/1048576).toFixed(1)+'MB';
+    const isImg=['png','jpg','jpeg','gif','webp'].includes(ext);
+    const d=document.createElement('div');d.className='file-item';d.id='fi'+i;
+    d.innerHTML=`<div class="fthumb" id="ft${i}">${isImg?'':'<span>'+ICONS[ext]+'</span>'}</div><div><div class="fname" title="${f.name}">${f.name}</div><div class="fsize">${sz}</div></div><span class="fstat s-ready" id="fs${i}">SIAP</span><button class="fremove" onclick="removeFile(${i})">✕</button>`;
+    l.appendChild(d);
+    if(isImg){const r=new FileReader();r.onload=e=>{const img=document.createElement('img');img.src=e.target.result;const t=document.getElementById('ft'+i);if(t){t.innerHTML='';t.appendChild(img)}};r.readAsDataURL(f)}
+  });
+}
+function removeFile(i){S.files.splice(i,1);renderFiles();document.getElementById('deploy-btn').style.display=S.files.length?'flex':'none'}
+function setFStat(i,s){const e=document.getElementById('fs'+i);if(!e)return;const m={uploading:'s-uploading',done:'s-done',error:'s-error'};e.className='fstat '+(m[s]||'s-ready');e.textContent={uploading:'UPLOAD',done:'DEPLOY',error:'ERROR',ready:'SIAP'}[s]||s.toUpperCase()}
+
+// ── PROGRESS ─────────────────────────────────
+function showProg(pid){
+  const el=document.getElementById(pid);el.classList.add('show');
+  el.innerHTML=`<div class="prog-hdr"><div class="prog-ico">🚀</div><div><div class="prog-title">Sedang deploy...</div><div class="prog-sub" id="${pid}-sub">Memulai...</div></div></div><div class="pbar-w"><div class="pbar" id="${pid}-bar" style="width:5%"></div></div><div class="steps">${STEPS.map(s=>`<div class="sitem" id="${s.id}"><div class="sdotx"></div><span>${s.lbl}</span></div>`).join('')}</div>`;
+}
+function setPbar(pid,p){const b=document.getElementById(pid+'-bar');if(b)b.style.width=p+'%'}
+function setPsub(pid,m){const s=document.getElementById(pid+'-sub');if(s)s.textContent=m}
+function setStep(id,state){const e=document.getElementById(id);if(!e)return;e.classList.remove('active','done');if(state)e.classList.add(state)}
+
+// ── DEPLOY FILES ─────────────────────────────
+async function deployFiles(){
+  if(!S.files.length||S.deploying)return;
+  if(!checkConn())return;
+  S.deploying=true;
+  const btn=document.getElementById('deploy-btn');
+  btn.classList.add('loading');btn.disabled=true;
+  const pid='pp-deploy',rid='rr-deploy';
+  document.getElementById(rid).classList.remove('show');
+  showProg(pid);setStep('s1','active');
+  S.files.forEach((_,i)=>setFStat(i,'uploading'));
+  let sim=5;
+  const iv=setInterval(()=>{sim=Math.min(sim+2,82);setPbar(pid,sim)},400);
+  const fd=new FormData();
+  S.files.forEach(f=>fd.append('files',f));
+  fd.append('provider',CFG.provider);fd.append('domain',CFG.domain);
+  try{
+    const r=await fetch(CFG.url+'/api/deploy-file',{method:'POST',body:fd,signal:AbortSignal.timeout(120000)});
+    const d=await r.json();clearInterval(iv);
+    if(d.success){S.files.forEach((_,i)=>setFStat(i,'done'));STEPS.forEach(s=>setStep(s.id,'done'));setPbar(pid,100);showResult(rid,d)}
+    else throw new Error(d.error||'Gagal');
+  }catch(e){clearInterval(iv);S.files.forEach((_,i)=>setFStat(i,'error'));notify('error','Deploy Gagal',e.message)}
+  S.deploying=false;btn.classList.remove('loading');btn.disabled=false;
+}
+
+// ── AI GENERATE ───────────────────────────────
+function updCC(){const ta=document.getElementById('ai-prompt'),c=document.getElementById('ccount'),l=ta.value.length;c.textContent=l+' / 2000';c.className='ccount'+(l>1900?' danger':l>1600?' warn':'')}
+function useChip(btn){document.getElementById('ai-prompt').value=btn.textContent.replace(/^.\s/,'');updCC();document.getElementById('ai-prompt').focus()}
+function toggleAcc(){const a=document.getElementById('adv-acc');a.classList.toggle('open')}
+function selScheme(btn){document.querySelectorAll('.cpre').forEach(b=>{b.classList.remove('sel')});btn.classList.add('sel');S.scheme=btn.dataset.s}
+function selLayout(btn){document.querySelectorAll('.layopt').forEach(b=>{b.classList.remove('sel')});btn.classList.add('sel');S.layout=btn.dataset.l}
+function getOpts(){return{scheme:S.scheme,layout:S.layout,darkMode:document.getElementById('f-dark').checked,animations:document.getElementById('f-anim').checked,seo:document.getElementById('f-seo').checked,pwa:document.getElementById('f-pwa').checked,form:document.getElementById('f-form').checked,performance:document.getElementById('f-perf').checked}}
+
+async function doGenerate(){
+  const prompt=document.getElementById('ai-prompt').value.trim();
+  if(!prompt){shake('#ai-prompt');notify('error','Prompt kosong','Deskripsikan website yang kamu mau!');return}
+  if(prompt.length<8){shake('#ai-prompt');notify('error','Terlalu pendek','Tambah detail lebih banyak!');return}
+  if(!checkConn())return;
+  if(S.deploying)return;
+  S.deploying=true;
+  const btn=document.getElementById('gen-btn');
+  btn.classList.add('loading');btn.disabled=true;
+  btn.querySelector('.btxt').textContent='🧠 AI SEDANG MEMBUAT...';
+  const pid='pp-ai',rid='rr-ai';
+  document.getElementById(rid).classList.remove('show');
+  showProg(pid);setStep('s1','active');setPsub(pid,'Inisialisasi AI...');
+  const plan=[
+    {d:1200,cur:'s1',nxt:'s2',p:25,m:'AI sedang menulis kode...'},
+    {d:9000,cur:'s2',nxt:'s3',p:55,m:'Mengoptimasi performa...'},
+    {d:3000,cur:'s3',nxt:'s4',p:80,m:'Upload ke CDN...'},
+  ];
+  let si=0;
+  const runStep=()=>{if(si>=plan.length)return;const s=plan[si++];setTimeout(()=>{setStep(s.cur,'done');setStep(s.nxt,'active');setPbar(pid,s.p);setPsub(pid,s.m);runStep()},s.d)};
+  runStep();
+  try{
+    const r=await fetch(CFG.url+'/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,options:getOpts(),provider:CFG.provider,domain:CFG.domain}),signal:AbortSignal.timeout(180000)});
+    const d=await r.json();
+    if(d.success){STEPS.forEach(s=>setStep(s.id,'done'));setPbar(pid,100);setPsub(pid,'Website live! 🎉');showResult(rid,d)}
+    else throw new Error(d.error||'Gagal generate');
+  }catch(e){notify('error','Generate Gagal',e.message)}
+  S.deploying=false;btn.classList.remove('loading');btn.disabled=false;btn.querySelector('.btxt').textContent='🧠 GENERATE DENGAN AI';
+}
+
+// ── RESULT ────────────────────────────────────
+function showResult(rid,d){
+  const el=document.getElementById(rid);el.classList.add('show');
+  const url=d.url||'#';const prov=d.provider||'CDN';
+  el.innerHTML=`<div class="rcard"><span class="rico">🎉</span><div class="rtitle">Website Kamu Live!</div><div class="rsub">Deploy ke ${prov} · HTTPS · CDN Global${d.warning?'<br><span style="color:var(--warn);font-size:11px">⚠ '+d.warning+'</span>':''}</div><div class="rurl-w"><div class="rurl">${url}</div><button class="rbtn-ico" onclick="cpyUrl('${url}')" title="Copy URL">📋</button></div><div class="ractions"><a href="${url}" target="_blank" rel="noopener" class="btn-open">🌐 Buka Website</a><button class="btn-sec" onclick="shareUrl('${url}')">📤 Share</button><button class="btn-sec" onclick="resetDeploy()">➕ Baru</button></div><div class="qrw" id="qr-${rid}"></div></div>`;
+  try{new QRCode(document.getElementById('qr-'+rid),{text:url,width:88,height:88,colorDark:'#0066ff',colorLight:'#ffffff'})}catch(e){}
+  notify('success','Deploy Sukses!','Website kamu sudah live → '+url);
+  el.scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+function cpyUrl(u){navigator.clipboard.writeText(u).then(()=>notify('success','Copied!','URL tersalin ke clipboard'))}
+function shareUrl(u){navigator.share?navigator.share({title:'Website saya',url:u}):cpyUrl(u)}
+function resetDeploy(){S.files=[];renderFiles();document.getElementById('deploy-btn').style.display='none';['pp-deploy','rr-deploy','pp-ai','rr-ai'].forEach(id=>{const e=document.getElementById(id);e.classList.remove('show');e.innerHTML=''});document.getElementById('ai-prompt').value='';updCC();scrollTo({top:0,behavior:'smooth'})}
+function finishDeploy(d){const rid=S.tab==='ai'?'rr-ai':'rr-deploy';STEPS.forEach(s=>setStep(s.id,'done'));showResult(rid,d)}
+function failDeploy(d){notify('error','Deploy Gagal',d.error||'Error tidak diketahui')}
+
+// ── HELPER ────────────────────────────────────
+function checkConn(){
+  if(!document.getElementById('slabel').textContent.includes('ONLINE')){notify('error','Server Offline','Sambungkan ke server Termux dulu via ⚙ CONFIG. Lihat tutorial dengan tombol ? di pojok kanan atas.');return false}
+  return true;
+}
+function shake(sel){const e=document.querySelector(sel);if(!e)return;e.style.animation='shk .4s';setTimeout(()=>e.style.animation='',400)}
+document.head.insertAdjacentHTML('beforeend','<style>@keyframes shk{0%,100%{transform:translateX(0)}20%{transform:translateX(-8px)}40%{transform:translateX(8px)}60%{transform:translateX(-5px)}80%{transform:translateX(5px)}}</style>');
+
+// ── TUTORIAL ─────────────────────────────────
+function openTutorial(){document.getElementById('tut-overlay').classList.add('open');document.body.style.overflow='hidden'}
+function closeTutorial(){document.getElementById('tut-overlay').classList.remove('open');document.body.style.overflow=''}
+function toggleTStep(id){
+  const el=document.getElementById(id);
+  el.classList.toggle('open');
+}
+function selPtab(btn,id){
+  document.querySelectorAll('.ptab').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  document.querySelectorAll('.ptab-content').forEach(c=>c.classList.remove('active'));
+  document.getElementById('ptc-'+id).classList.add('active');
+}
+function selectProvider(id){
+  document.querySelectorAll('.pcard').forEach(c=>c.classList.remove('active'));
+  event.currentTarget.classList.add('active');
+  document.querySelectorAll('.ptab').forEach(b=>{if(b.textContent.toLowerCase().includes(id.substring(0,3)))b.click()});
+}
+function tcopy(btn){
+  const wrap=btn.closest('.tcode-wrap');
+  const text=wrap.querySelector('pre').innerText.trim();
+  const doCopy=()=>{btn.textContent='COPIED ✓';btn.classList.add('ok');setTimeout(()=>{btn.textContent='COPY';btn.classList.remove('ok')},2000)};
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(doCopy).catch(()=>fallback())}
+  else fallback();
+  function fallback(){const ta=document.createElement('textarea');ta.value=text;ta.style.cssText='position:fixed;top:0;left:0;opacity:0';document.body.appendChild(ta);ta.focus();ta.select();try{document.execCommand('copy');doCopy()}catch(e){}document.body.removeChild(ta)}
+}
+function dlServer(){notify('info','Download','Gunakan tombol Download server.py di halaman utama atau copy dari panduan.')}
+
+// ── CHAT ──────────────────────────────────────
+function openChat(){document.getElementById('chat-ov').classList.add('open')}
+function closeChat(){document.getElementById('chat-ov').classList.remove('open')}
+function qact(p){document.getElementById('chat-inp').value=p;sendChat()}
+async function sendChat(){
+  const inp=document.getElementById('chat-inp'),msg=inp.value.trim();
+  if(!msg)return;inp.value='';
+  addMsg('user',msg);const typing=addTyping();
+  try{
+    let reply;
+    if(document.getElementById('slabel').textContent.includes('ONLINE')){
+      const r=await fetch(CFG.url+'/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:msg}),signal:AbortSignal.timeout(30000)});
+      const d=await r.json();reply=d.reply||'OK!';
+    }else{reply='Server offline nih. Sambungkan ke Termux dulu via ⚙ CONFIG ya! Atau klik tombol ? untuk lihat tutorial setup.'}
+    removeTyping(typing);addMsg('ai',reply);
+    if(/buat|create|website|deploy/i.test(msg)){setTimeout(()=>addMsg('ai',`💡 Mau langsung di-generate? Klik tombol ini: <button onclick="useFromChat('${msg.substring(0,80).replace(/'/g,'')}')" style="background:linear-gradient(135deg,var(--blue),var(--cyan));color:#fff;border:none;padding:3px 12px;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer">Deploy Sekarang →</button>`),800)}
+  }catch(e){removeTyping(typing);addMsg('ai','Koneksi gagal. Pastikan server Termux berjalan dan dikonfigurasi di ⚙ CONFIG.')}
+}
+function useFromChat(p){closeChat();switchTab('ai');document.getElementById('ai-prompt').value=p;updCC()}
+function addMsg(role,html){const m=document.getElementById('chat-msgs'),d=document.createElement('div');d.className='msg '+role;const t=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});d.innerHTML=`<div class="mbubble">${html}</div><div class="mtime">${t}</div>`;m.appendChild(d);m.scrollTop=m.scrollHeight;return d}
+function addTyping(){const m=document.getElementById('chat-msgs'),d=document.createElement('div');d.className='msg ai';d.innerHTML='<div class="typing"><span></span><span></span><span></span></div>';m.appendChild(d);m.scrollTop=m.scrollHeight;return d}
+function removeTyping(el){if(el&&el.parentNode)el.parentNode.removeChild(el)}
+
+// ── CONFIG ────────────────────────────────────
+function openCfg(){document.getElementById('cfg-url').value=CFG.url;document.getElementById('cfg-prov').value=CFG.provider;document.getElementById('cfg-domain').value=CFG.domain;document.getElementById('cfg-ov').classList.add('open')}
+function closeCfg(){document.getElementById('cfg-ov').classList.remove('open')}
+function saveCfg(){
+  CFG.url=document.getElementById('cfg-url').value.replace(/\/$/,'');
+  CFG.provider=document.getElementById('cfg-prov').value;
+  CFG.domain=document.getElementById('cfg-domain').value.trim().toLowerCase().replace(/[^a-z0-9-]/g,'');
+  localStorage.setItem('xd_url',CFG.url);localStorage.setItem('xd_prov',CFG.provider);localStorage.setItem('xd_domain',CFG.domain);
+  closeCfg();notify('success','Config tersimpan','Menyambungkan ke server...');
+  if(socket)socket.disconnect();initSocket();setTimeout(checkServer,500);
+}
+
+// ── NOTIF ─────────────────────────────────────
+function notify(type,title,msg){
+  const c=document.getElementById('notif-c');
+  const icons={success:'✅',error:'❌',info:'ℹ️',warn:'⚠️'};
+  const d=document.createElement('div');d.className='notif-item '+type;
+  d.innerHTML=`<span style="font-size:18px">${icons[type]||'📢'}</span><div><div class="ntitle">${title}</div><div class="nmsg">${msg}</div></div>`;
+  c.appendChild(d);
+  setTimeout(()=>{d.style.animation='nslide .3s reverse forwards';setTimeout(()=>d.remove(),300)},4000);
+}
+
+// ── SCROLL & ONLINE ───────────────────────────
+window.addEventListener('scroll',()=>document.getElementById('hdr').classList.toggle('scrolled',scrollY>50),{passive:true});
+window.addEventListener('offline',()=>document.getElementById('offbar').classList.add('show'));
+window.addEventListener('online',()=>document.getElementById('offbar').classList.remove('show'));
+</script>
+</body>
+</html>
